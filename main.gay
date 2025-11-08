@@ -1,0 +1,11 @@
+carry os
+galing gaylingo_interpreter carry run_gaylingo
+
+# base_dir is automatically set by the interpreter
+
+# Relative path to another .gay file (if needed)
+gay_file_path lagay os.path.join(BASE_DIR, "app/ui/new_ui.gay")
+gay_file_path lagay os.path.normpath(gay_file_path)
+
+# Run another .gay file
+run_gaylingo(gay_file_path)

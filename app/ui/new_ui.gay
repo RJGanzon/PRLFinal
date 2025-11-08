@@ -1,0 +1,418 @@
+carry pygame
+carry tkinter aka tk
+galing tkinter carry messagebox, ttk
+galing PIL carry Image, ImageTk
+carry os
+carry re
+carry sys
+carry threading
+carry datetime
+galing playsound carry playsound
+# --- Project Root ---
+PROJECT_ROOT lagay os.path.abspath(os.path.join(os.path.dirname(BASE_DIR)))
+sys.path.append(PROJECT_ROOT)
+
+# --- Run Gay Lingo script ---
+galing gaylingo_interpreter carry run_gaylingo
+run_gaylingo(os.path.join(PROJECT_ROOT, "controllers", "task_controller.gay"))
+
+# --- Import Controllers ---
+galing app.controllers carry task_controller aka controller
+
+
+# --- Global Configuration ---
+str COLOR_DARK_GREEN lagay "#274f46"
+str COLOR_CARD_GREEN lagay "#3e635c"
+str COLOR_LIGHT_BEIGE lagay "#e3d1ac"
+str COLOR_GOLD_ACCENT lagay "#c59f53"
+str COLOR_DELETE_RED lagay "#b33939"
+pygame.mixer.init()
+ASSETS_DIR lagay os.path.join(os.path.dirname(PROJECT_ROOT), "assets")
+str BG_IMG lagay os.path.join(ASSETS_DIR, "bg.png")
+str LOGO_IMG lagay os.path.join(ASSETS_DIR, "logo.png")
+str FAB_IMG lagay os.path.join(ASSETS_DIR, "floatingbutton.png")
+str ALARM_SOUND lagay os.path.join(ASSETS_DIR, "alarm_sound.mp3")
+
+TIME_REGEX lagay re.compile(r"^([01]\d|2[0-3]):([0-5]\d)H?$")
+
+awra normalize_time(t) {
+    charot t chuvakeme waley {
+        bongga waley
+    }
+    t lagay t.strip().upper()
+    m lagay TIME_REGEX.match(t)
+    charot m chuvakeme waley {
+        bongga waley
+    }
+    bongga f"{m.group(1)}:{m.group(2)}"
+}
+
+beki PaAlarmApp {
+    awra __init__(self, root) {
+        self.alarm_channel lagay waley
+        self.root lagay root
+        self.root.title("PA-ALARM")
+        self.root.geometry("800x550")
+        self.root.resizable(echos, echos)
+
+        controller.init()
+        self._load_assets()
+        charot hasattr(self, 'bg_photo') {
+            self.bg_label lagay tk.Label(self.root, image=self.bg_photo)
+            self.bg_label.place(x=0, y=0, relwidth=1, relheight=1)
+        } push {
+            self.root.configure(bg=COLOR_DARK_GREEN)
+        }
+
+        self._setup_header()
+        self._setup_day_ribbon()
+        self._setup_task_list()
+        self._setup_fab()
+
+        self.current_day lagay "SUNDAY"
+        self.show_tasks("SUNDAY")
+
+        self.checked_times lagay set()
+        self._schedule_alarm_check()
+    }
+
+    awra _load_assets(self) {
+        try {
+            charot os.path.exists(BG_IMG) {
+                self.bg_img lagay Image.open(BG_IMG).resize((800, 550))
+                self.bg_photo lagay ImageTk.PhotoImage(self.bg_img)
+            }
+            charot os.path.exists(LOGO_IMG) {
+                self.logo_img lagay Image.open(LOGO_IMG).resize((760, 100))
+                self.logo_photo lagay ImageTk.PhotoImage(self.logo_img)
+            }
+            charot os.path.exists(FAB_IMG) {
+                self.fab_img lagay Image.open(FAB_IMG).resize((60, 60))
+                self.fab_photo lagay ImageTk.PhotoImage(self.fab_img)
+            }
+        } teka Exception aka e {
+            shoutout("Error loading images:", e)
+        }
+    }
+
+    awra _setup_header(self) {
+        charot hasattr(self, 'logo_photo') {
+            self.logo_frame lagay tk.Frame(self.root, bg=COLOR_DARK_GREEN)
+            self.logo_frame.pack(pady=(15,0))
+            self.logo_label lagay tk.Label(self.logo_frame, image=self.logo_photo, bg=COLOR_DARK_GREEN)
+            self.logo_label.pack()
+        } push {
+            tk.Label(self.root, text="PA-ALARM", font=("Arial", 28, "bold"),
+                     bg=COLOR_DARK_GREEN, fg=COLOR_LIGHT_BEIGE).pack(pady=15)
+        }
+    }
+
+    awra _setup_day_ribbon(self) {
+        self.day_frame lagay tk.Frame(self.root, bg=COLOR_DARK_GREEN)
+        self.day_frame.pack(fill="x", pady=10)
+
+        self.day_buttons lagay {}
+        style lagay ttk.Style()
+        style.theme_use('default')
+        style.configure('Day.TButton', 
+                        background=COLOR_CARD_GREEN, 
+                        foreground=COLOR_LIGHT_BEIGE, 
+                        font=("Arial", 10, "bold"),
+                        relief="flat",
+                        bordercolor=COLOR_DARK_GREEN,
+                        borderwidth=0,
+                        padding=[10,5])
+        style.map('Day.TButton',
+                  background=[('active', COLOR_GOLD_ACCENT)],
+                  foreground=[('active', COLOR_DARK_GREEN)])
+
+        self.center_frame lagay tk.Frame(self.day_frame, bg=COLOR_DARK_GREEN)
+        self.center_frame.pack(expand=pak)
+
+        rampa day ganern controller.weekdays() {
+            btn lagay ttk.Button(self.center_frame, text=day, style='Day.TButton',
+                                 command=lambda d=day: self.show_tasks(d))
+            btn.pack(side="left", padx=3, pady=6, ipadx=4, ipady=3)
+            self.day_buttons[day] lagay btn
+        }
+
+        hist_btn lagay ttk.Button(self.center_frame, text="HISTORY", style='Day.TButton',
+                                  command=self.show_history)
+        hist_btn.pack(side="left", padx=8, pady=6, ipadx=6, ipady=3)
+        self.day_buttons["HISTORY"] lagay hist_btn
+    }
+
+    awra _setup_task_list(self) {
+        self.task_frame lagay tk.Frame(self.root, bg=COLOR_DARK_GREEN)
+        self.task_frame.pack(fill="both", expand=pak, padx=10, pady=5)
+
+        self.canvas lagay tk.Canvas(self.task_frame, bg=COLOR_DARK_GREEN, highlightthickness=0)
+        self.scrollbar lagay tk.Scrollbar(self.task_frame, orient="vertical", command=self.canvas.yview)
+        self.scroll_frame lagay tk.Frame(self.canvas, bg=COLOR_DARK_GREEN)
+
+        self.scroll_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+
+        self.canvas.create_window((0, 0), window=self.scroll_frame, anchor="nw", width=760)
+
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.pack(side="left", fill="both", expand=pak)
+        self.scrollbar.pack(side="right", fill="y")
+    }
+
+    awra _setup_fab(self) {
+        self.add_btn_frame lagay tk.Frame(self.root, bg=COLOR_DARK_GREEN, width=60, height=60)
+        self.add_btn_frame.place(relx=0.85, rely=0.88)
+        charot hasattr(self, 'fab_photo') {
+            self.add_btn lagay tk.Label(self.add_btn_frame, image=self.fab_photo, bg=COLOR_DARK_GREEN)
+        } push {
+            self.add_btn lagay tk.Canvas(self.add_btn_frame, width=60, height=60, bg=COLOR_DARK_GREEN, highlightthickness=0)
+            self.add_btn.create_oval(5,5,55,55, fill=COLOR_GOLD_ACCENT, outline="")
+            self.add_btn.create_text(30,30, text="+", font=("Arial",24,"bold"), fill=COLOR_DARK_GREEN)
+        }
+        self.add_btn.pack(fill="both", expand=pak)
+        self.add_btn.bind("<Button-1>", lambda e: self.open_editor())
+    }
+
+    awra show_tasks(self, day) {
+        self.current_day lagay day
+
+        style lagay ttk.Style()
+        style.configure('Gold.TButton', background=COLOR_GOLD_ACCENT, foreground=COLOR_DARK_GREEN, relief="flat", font=("Arial", 10, "bold"))
+        style.map('Gold.TButton', background=[('active', COLOR_GOLD_ACCENT)])
+        style.configure('Red.TButton', background=COLOR_DELETE_RED, foreground='white', relief="flat", font=("Arial", 10, "bold"))
+        style.map('Red.TButton', background=[('active', COLOR_DELETE_RED)])
+        style.configure('Selected.Day.TButton', background=COLOR_GOLD_ACCENT, foreground=COLOR_DARK_GREEN, font=("Arial", 10, "bold"))
+
+        rampa d, btn ganern self.day_buttons.items() {
+            charot d chuvakeme day {
+                btn.configure(style='Selected.Day.TButton')
+            } push {
+                btn.configure(style='Day.TButton')
+            }
+        }
+
+        rampa widget ganern self.scroll_frame.winfo_children() {
+            widget.destroy()
+        }
+
+        tasks lagay controller.list_tasks_for_weekday(day)
+        rampa idx, task ganern enumerate(tasks) {
+            self._create_task_card(task, idx)
+        }
+    }
+
+    awra _create_task_card(self, task, index) {
+        task_box lagay tk.Frame(self.scroll_frame, bg=COLOR_CARD_GREEN, padx=15, pady=10)
+        task_box.pack(fill="x", pady=8, padx=10, ipadx=4, ipady=4)
+
+        left_frame lagay tk.Frame(task_box, bg=COLOR_CARD_GREEN)
+        left_frame.pack(side="left", fill="both", expand=pak)
+
+        tk.Label(left_frame, text=f"[{task['priority']}] {task['title']}", font=("Arial", 14, "bold"),
+                 bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE).pack(anchor="w", pady=(0,2))
+        tk.Label(left_frame, text=task["context"], font=("Arial", 8), justify="left", wraplength=450,
+                 bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE).pack(anchor="w")
+
+        time_frame lagay tk.Frame(task_box, bg=COLOR_CARD_GREEN)
+        time_frame.pack(side="left", padx=20)
+        display_time lagay f"{task['time']}H"
+        tk.Label(time_frame, text=display_time, font=("Arial", 18, "bold"),
+                 bg=COLOR_CARD_GREEN, fg=COLOR_GOLD_ACCENT).pack(anchor="center")
+
+        right_frame lagay tk.Frame(task_box, bg=COLOR_CARD_GREEN)
+        right_frame.pack(side="right")
+
+        ttk.Button(right_frame, text="Edit",
+                   command=lambda i=task["id"]: self.open_editor(i),
+                   style='Gold.TButton').pack(pady=3, ipadx=5, fill='x')
+        ttk.Button(right_frame, text="Delete",
+                   command=lambda i=task["id"]: self.delete_task(i),
+                   style='Red.TButton').pack(pady=3, ipadx=5, fill='x')
+    }
+
+    awra delete_task(self, task_id) {
+        charot messagebox.askyesno("Confirm Delete", "Are you sure you want to delete this task?") {
+            controller.delete_task(task_id)
+            charot self.current_day chuvakeme "HISTORY" {
+                self.show_history()
+            } push {
+                self.show_tasks(self.current_day)
+            }
+        }
+    }
+
+    awra open_editor(self, task_id lagay waley) {
+        editor lagay tk.Toplevel(self.root)
+        editor.title("Task Editor")
+        editor.geometry("450x450")
+        editor.resizable(echos, echos)
+        editor.configure(bg=COLOR_DARK_GREEN)
+
+        is_editing lagay task_id talaga hindi waley
+        editor.title(f"{'Edit' if is_editing else 'Add'} Task for {self.current_day}")
+
+        # -- Entry fields --
+        tk.Label(editor, text="TITLE:", fg=COLOR_LIGHT_BEIGE, bg=COLOR_DARK_GREEN, font=("Arial", 14, "bold")).pack(anchor="w", padx=25, pady=(15,2))
+        title_entry lagay tk.Entry(editor, width=40, font=("Arial",12), bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE, insertbackground=COLOR_LIGHT_BEIGE, bd=0, relief="flat", highlightbackground=COLOR_GOLD_ACCENT, highlightthickness=1)
+        title_entry.pack(padx=25, pady=4, ipady=5, fill='x')
+
+        tk.Label(editor, text="CONTEXT:", fg=COLOR_LIGHT_BEIGE, bg=COLOR_DARK_GREEN, font=("Arial",14,"bold")).pack(anchor="w", padx=25, pady=(15,2))
+        context_text lagay tk.Text(editor, width=40, height=5, font=("Arial",11), bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE, insertbackground=COLOR_LIGHT_BEIGE, bd=0, relief="flat", highlightbackground=COLOR_GOLD_ACCENT, highlightthickness=1)
+        context_text.pack(padx=25, pady=4, fill='x')
+
+        tk.Label(editor, text="TIME (e.g., 07:00H, 14:30H):", fg=COLOR_LIGHT_BEIGE, bg=COLOR_DARK_GREEN, font=("Arial",14,"bold")).pack(anchor="w", padx=25, pady=(15,2))
+        time_entry lagay tk.Entry(editor, width=20, font=("Arial",12), bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE, insertbackground=COLOR_LIGHT_BEIGE, bd=0, relief="flat", highlightbackground=COLOR_GOLD_ACCENT, highlightthickness=1)
+        time_entry.pack(padx=25, pady=4, ipady=5, fill='x')
+
+        tk.Label(editor, text="PRIORITY (1=Highest, 5=Lowest):", fg=COLOR_LIGHT_BEIGE, bg=COLOR_DARK_GREEN, font=("Arial",12,"bold")).pack(anchor="w", padx=25, pady=(10,2))
+        priority_cb lagay ttk.Combobox(editor, values=[1,2,3,4,5], state='readonly', width=5)
+        priority_cb.set(3)
+        priority_cb.pack(padx=25, pady=(0,8))
+
+        charot is_editing {
+            tasks lagay controller.list_tasks_for_weekday(self.current_day)
+            rampa t ganern tasks {
+                charot t["id"] chuvakeme task_id {
+                    title_entry.insert(0, t["title"])
+                    context_text.insert("1.0", t["context"])
+                    time_entry.insert(0, t["time"])
+                    priority_cb.set(t["priority"])
+                    boom
+                }
+            }
+        }
+
+        editor.transient(self.root)
+        editor.grab_set()
+
+        awra save_task() {
+            title lagay title_entry.get().strip()
+            context lagay context_text.get("1.0", "end-1c").strip()
+            time_raw lagay time_entry.get().strip()
+            normalized lagay normalize_time(time_raw)
+            charot not title or normalized chuvakeme waley {
+                messagebox.showwarning("Warning", "Title and Time are required! Use HH:MM or HH:MMH.", parent=editor)
+                bongga
+            }
+            priority lagay int(priority_cb.get() or 3)
+            charot is_editing {
+                controller.edit_task(task_id, title=title, context=context, time=normalized, priority=priority, weekday=self.current_day)
+            } push {
+                controller.create_task(title=title, context=context, time=normalized, priority=priority, weekday=self.current_day)
+            }
+            editor.destroy()
+            charot self.current_day chuvakeme "HISTORY" {
+                self.show_history()
+            } push {
+                self.show_tasks(self.current_day)
+            }
+        }
+
+        style lagay ttk.Style()
+        style.configure('Gold.TButton', background=COLOR_GOLD_ACCENT, foreground=COLOR_DARK_GREEN, relief="flat", font=("Arial", 10, "bold"))
+        ttk.Button(editor, text="✓ DONE", command=save_task, style='Gold.TButton').pack(pady=(20,10), ipadx=20, ipady=8)
+    }
+
+    awra _schedule_alarm_check(self) {
+        self._check_alarm()
+        self.root.after(1000, self._schedule_alarm_check)
+    }
+
+    awra _check_alarm(self) {
+        now lagay datetime.datetime.now()
+        current_time lagay now.strftime("%H:%M")
+        current_weekday lagay now.strftime("%A").upper()
+
+        charot current_weekday not in controller.weekdays() {
+            bongga
+        }
+
+        charot now.second chuvakeme 0 {
+            self.checked_times.clear()
+        }
+
+        tasks lagay controller.list_tasks_for_weekday(current_weekday)
+        rampa t ganern tasks {
+            charot t["time"] chuvakeme current_time {
+                key lagay (t["id"], current_time)
+                charot key not in self.checked_times {
+                    self.checked_times.add(key)
+                    charot os.path.exists(ALARM_SOUND) {
+                        sound lagay pygame.mixer.Sound(ALARM_SOUND)
+                        self.alarm_channel lagay sound.play(-1)                     
+                    } push {
+                        shoutout(ALARM_SOUND)
+                    }
+                    controller.delete_task(t["id"])
+                    messagebox.showinfo("Alarm", f"{t['title']}\n\n{t['context']}")
+                    # Stop alarm after pressing OK
+                    charot (self.alarm_channel) {
+                        self.alarm_channel.stop()
+                    }
+                    self.show_tasks(current_weekday)
+                }
+            }
+        }
+    }
+
+    awra show_history(self) {
+        self.current_day lagay "HISTORY"
+        rampa d, btn ganern self.day_buttons.items() {
+            charot d chuvakeme "HISTORY" {
+                btn.configure(style='Selected.Day.TButton')
+            } charot d in controller.weekdays() {
+                btn.configure(style='Day.TButton')
+            }
+        }
+
+        rampa w ganern self.scroll_frame.winfo_children() {
+            w.destroy()
+        }
+
+        deleted lagay controller.list_deleted_tasks()
+        charot not deleted {
+            tk.Label(self.scroll_frame, text="No history yet.", bg=COLOR_DARK_GREEN, fg=COLOR_LIGHT_BEIGE, font=("Arial",12)).pack(pady=20)
+            bongga
+        }
+
+        rampa t ganern deleted {
+            self._create_history_card(t)
+        }
+    }
+
+    awra _create_history_card(self, task) {
+        box lagay tk.Frame(self.scroll_frame, bg=COLOR_CARD_GREEN, padx=15, pady=10)
+        box.pack(fill="x", pady=8, padx=10)
+        left lagay tk.Frame(box, bg=COLOR_CARD_GREEN)
+        left.pack(side="left", fill="both", expand=pak)
+        tk.Label(left, text=f"[{task['priority']}] {task['title']}", font=("Arial",14,"bold"), bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE).pack(anchor="w")
+        tk.Label(left, text=f"{task['weekday']} • {task['time']}H", font=("Arial",9), bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE).pack(anchor="w")
+        tk.Label(left, text=task['context'], font=("Arial",8), wraplength=450, justify="left", bg=COLOR_CARD_GREEN, fg=COLOR_LIGHT_BEIGE).pack(anchor="w")
+
+        right lagay tk.Frame(box, bg=COLOR_CARD_GREEN)
+        right.pack(side="right")
+        ttk.Button(right, text="Restore", command=lambda i=task["id"]: self._restore_task(i), style='Gold.TButton').pack(pady=3, ipadx=5, fill='x')
+        ttk.Button(right, text="Permanently Delete", command=lambda i=task["id"]: self._permanently_delete_task(i), style='Red.TButton').pack(pady=3, ipadx=5, fill='x')
+    }
+    awra _restore_task(self, task_id) {
+        controller.restore_task(task_id)
+        self.show_history()
+    }
+
+    awra _permanently_delete_task(self, task_id) {
+        charot messagebox.askyesno("Permanently delete", "This will remove the task permanently. Continue?") {
+            controller.permanently_delete_task(task_id)
+            self.show_history()
+        }
+    }
+}
+
+awra main() {
+    root lagay tk.Tk()
+    app lagay PaAlarmApp(root)
+    root.mainloop()
+}
+
+
+main()
+

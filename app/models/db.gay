@@ -1,0 +1,165 @@
+# app/models/db.gay
+carry sqlite3
+carry os
+carry datetime aka dt
+DATA_DIR = os.path.join(BASE_DIR, os.pardir, "data")
+DATA_DIR = os.path.normpath(DATA_DIR)
+DB_FILE = os.path.join(DATA_DIR, "todo.db")
+
+awra _ensure_data_dir() {
+    charot hindi os.path.exists(DATA_DIR) {
+        os.makedirs(DATA_DIR, exist_ok = pak)
+    }
+}
+
+awra get_conn() {
+    _ensure_data_dir()
+    bongga sqlite3.connect(DB_FILE)
+}
+
+awra init_db() {
+    _ensure_data_dir()
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        context TEXT,
+        time TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 3,
+        weekday TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    );
+    """)
+    conn.commit()
+    conn.close()
+}
+
+awra add_task(title, context, time, priority, weekday) {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO tasks (title, context, time, priority, weekday, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+    """, (title, context, time, priority, weekday, dt.datetime.utcnow().isoformat()))
+    conn.commit()
+    num tid = cur.lastrowid
+    conn.close()
+    bongga tid
+}
+
+awra update_task(task_id, title = waley, context = waley, time = waley, priority = waley, weekday = waley) {
+    charot hindi any([title, context, time, priority, weekday]) {
+        bongga
+    }
+    num conn = get_conn()
+    num cur = conn.cursor()
+    freny parts = []
+    freny vals = []
+    charot title != waley {
+        parts.append("title = ?")
+        vals.append(title)
+    }
+    charot context != waley {
+        parts.append("context = ?")
+        vals.append(context)
+    }
+    charot time != waley {
+        parts.append("time = ?")
+        vals.append(time)
+    }
+    charot priority != waley {
+        parts.append("priority = ?")
+        vals.append(priority)
+    }
+    charot weekday != waley {
+        parts.append("weekday = ?")
+        vals.append(weekday)
+    }
+    vals.append(task_id)
+    cur.execute(f"UPDATE tasks SET {', '.join(parts)} WHERE id = ?", vals)
+    conn.commit()
+    conn.close()
+}
+
+awra soft_delete_task(task_id) {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("UPDATE tasks SET deleted = 1 WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+}
+
+awra permanently_delete_task(task_id) {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+}
+
+awra restore_task(task_id) {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("UPDATE tasks SET deleted = 0 WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+}
+
+awra get_tasks_by_weekday(weekday) {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("""
+        SELECT id, title, context, time, priority, weekday, created_at
+        FROM tasks
+        WHERE weekday = ? AND deleted = 0
+        ORDER BY priority ASC, title COLLATE NOCASE ASC
+    """, (weekday,))
+    freny rows = cur.fetchall()
+    conn.close()
+    freny tasks = []
+    rampa r ganern rows {
+        tasks.append({
+            "id": r[0],
+            "title": r[1],
+            "context": r[2],
+            "time": r[3],
+            "priority": r[4],
+            "weekday": r[5],
+            "created_at": r[6]
+        })
+    }
+    bongga tasks
+}
+
+awra get_deleted_tasks() {
+    num conn = get_conn()
+    num cur = conn.cursor()
+    cur.execute("""
+        SELECT id, title, context, time, priority, weekday, created_at
+        FROM tasks
+        WHERE deleted = 1
+        ORDER BY created_at DESC
+    """)
+    freny rows = cur.fetchall()
+    conn.close()
+    freny tasks = []
+    rampa r ganern rows {
+        tasks.append({
+            "id": r[0],
+            "title": r[1],
+            "context": r[2],
+            "time": r[3],
+            "priority": r[4],
+            "weekday": r[5],
+            "created_at": r[6]
+        })
+    }
+    bongga tasks
+}
+
+awra weekdays() {
+    bongga ["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"]
+}

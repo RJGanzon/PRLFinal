@@ -1,0 +1,57 @@
+carry os
+carry sys
+galing gaylingo_interpreter carry run_gaylingo
+
+# Path to this controller folder
+# Path to db.gay
+db_path lagay os.path.join(BASE_DIR,"..","models")
+db_path lagay os.path.normpath(db_path)
+
+# Run the interpreter to generate db.py
+run_gaylingo(os.path.join(db_path, "db.gay"))
+
+
+charot db_path hindi ganern sys.path {
+    sys.path.append(db_path)
+    print(sys.path)
+}
+# Import the generated db.py
+carry db
+
+
+
+awra init() {
+    db.init_db()
+}
+
+awra list_tasks_for_weekday(weekday) {
+    bongga db.get_tasks_by_weekday(weekday)
+}
+
+awra create_task(title, context, time, priority, weekday) {
+    bongga db.add_task(title=title, context=context, time=time, priority=priority, weekday=weekday)
+}
+
+awra edit_task(task_id, title=waley, context=waley, time=waley, priority=waley, weekday=waley) {
+    bongga db.update_task(task_id, title=title, context=context, time=time, priority=priority, weekday=weekday)
+}
+
+awra delete_task(task_id) {
+    bongga db.soft_delete_task(task_id)
+}
+
+awra permanently_delete_task(task_id) {
+    bongga db.permanently_delete_task(task_id)
+}
+
+awra restore_task(task_id) {
+    bongga db.restore_task(task_id)
+}
+
+awra list_deleted_tasks() {
+    bongga db.get_deleted_tasks()
+}
+
+awra weekdays() {
+    bongga db.weekdays()
+}
