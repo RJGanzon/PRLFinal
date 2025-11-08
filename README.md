@@ -9,7 +9,8 @@ This repo contains a single integrated Tkinter UI (new design) using a small SQL
 
 ## Run
 1. Install deps:
-### pip install -r requirements.txt (Make sure python version has pygame)
+2. Make sure your python version has pygame
+### pip install -r requirements.txt 
 2. Ensure `assets/` contains `bg.png`, `logo.png`, `floatingbutton.png`.
 3. Copy the gaylingo_interpreter in the lib folder of your python
 3. Run:
